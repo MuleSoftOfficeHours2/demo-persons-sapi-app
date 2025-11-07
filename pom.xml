@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+    demo-persons-sapi-app
+    This project serves as a template for MuleSoft CI/CD best practices.
+    For setup and configuration instructions, see README.md or project documentation.
+
+    Note to Developers:
+    This POM is designed to support automated build, test, and deployment workflows.
+    Update the version following Semantic Versioning (SemVer) before each release.
+    See app-config.yml for environment parameters. See mule-artifact.json for Mule runtime configuration.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<!-- Business Group ID where the application is deployed -->
+	<groupId>078efef1-d139-48ed-92f5-f8d4a0592374</groupId>
+	<artifactId>demo-persons-sapi-app</artifactId> 
+	<!-- Note: if version has as a suffix -SNAPSHOT, then the CICD pipeline will not do any kind of deployemnt-->
+	<version>1.0.15</version> <!-- Element must follow Semantic Versioning (SemVer), update before each release -->
+	<packaging>mule-application</packaging>
+
+	<!-- Same name as the artifactId-->
+	<name>demo-persons-sapi-app</name>
+
+	<!-- Anypoint Exchange description of the asset: maximum size 256 characters-->
+	<description>A demo MuleSoft app following CI/CD best practices. Exposes a sample API endpoint to return deployment environment info. Serves as a reference for MuleSoft deployment, testing, and automation with GitHub Actions</description>
+
+	<properties>
+		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+
+		<!-- Anypoint Exchange Tags -->
+		<tags>template, sapi, devops, github</tags>
+
+		<!-- Code coverage settings -->
+		<!-- Minimum code coverage for flows (percentage, enforced by CI/CD pipeline) -->
+		<codecoverage.flow>20</codecoverage.flow>
+		<!-- Minimum code coverage for resources (percentage) -->
+		<codecoverage.resource>0</codecoverage.resource>
+		<!-- Minimum code coverage for application (percentage) -->
+		<codecoverage.application>90</codecoverage.application>
+
+		<!-- Plugins configuration -->
+		<app.runtime>4.9.5</app.runtime>
+		<mule.maven.plugin.version>4.5.0</mule.maven.plugin.version>
+		<munit.version>3.4.0</munit.version>
+	</properties>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-clean-plugin</artifactId>
+				<version>3.2.0</version>
+			</plugin>
+
+			<!-- 
+				The application should be of type mule-application-example, because can be
+				easily browsable in Anypoint Exchange
+			 -->
+			<plugin>
+				<groupId>org.mule.tools.maven</groupId>
+				<artifactId>mule-maven-plugin</artifactId>
+				<version>${mule.maven.plugin.version}</version>
+				<extensions>true</extensions>
+				<configuration>
+					<classifier>mule-application-example</classifier>
+				</configuration>
+			</plugin>
+
+			<!--
+				The munit-maven-plugin runs all MUnit test cases as part of the build.
+    			It enforces the desired code coverage and generates reports in HTML, JSON, and Sonar-compatible formats.
+			-->
+			<plugin>
+				<groupId>com.mulesoft.munit.tools</groupId>
+				<artifactId>munit-maven-plugin</artifactId>
+				<version>${munit.version}</version>
+				<executions>
+					<execution>
+						<id>test</id>
+						<phase>test</phase>
+						<goals>
+							<goal>test</goal>
+							<goal>coverage-report</goal>
+						</goals>
+					</execution>
+				</executions>
+				<configuration>
+					<coverage>
+						<runCoverage>true</runCoverage>
+						<failBuild>true</failBuild>
+						<requiredApplicationCoverage>${codecoverage.application}</requiredApplicationCoverage>
+						<requiredResourceCoverage>${codecoverage.resource}</requiredResourceCoverage>
+						<requiredFlowCoverage>${codecoverage.flow}</requiredFlowCoverage>
+						<formats>
+							<format>sonar</format>
+							<format>json</format>							
+							<format>html</format>
+						</formats>					
+					</coverage>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+
+	<dependencies>
+
+		<!-- HTTP Connector is used for REST API exposure and calls -->
+		<dependency>
+			<groupId>org.mule.connectors</groupId>
+			<artifactId>mule-http-connector</artifactId>
+			<version>1.10.3</version>
+			<classifier>mule-plugin</classifier>
+		</dependency>
+
+		<!-- MUNIT dependencies to run Test Cases -->
+		<dependency>
+			<groupId>com.mulesoft.munit</groupId>
+			<artifactId>munit-runner</artifactId>
+			<version>${munit.version}</version>
+			<classifier>mule-plugin</classifier>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.mulesoft.munit</groupId>
+			<artifactId>munit-tools</artifactId>
+			<version>${munit.version}</version>
+			<classifier>mule-plugin</classifier>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.mule.weave</groupId>
+			<artifactId>assertions</artifactId>
+			<version>1.2.1</version>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<repositories>
+		<repository>
+			<id>anypoint-exchange-v3</id>
+			<name>Anypoint Exchange</name>
+			<url>https://maven.anypoint.mulesoft.com/api/v3/maven</url>
+			<layout>default</layout>
+		</repository>
+		<repository>
+			<id>mulesoft-releases</id>
+			<name>MuleSoft Releases Repository</name>
+			<url>https://repository.mulesoft.org/releases/</url>
+			<layout>default</layout>
+		</repository>
+	</repositories>
+
+	<pluginRepositories>
+		<pluginRepository>
+			<id>mulesoft-releases</id>
+			<name>MuleSoft Releases Repository</name>
+			<layout>default</layout>
+			<url>https://repository.mulesoft.org/releases/</url>
+			<snapshots>
+				<enabled>false</enabled>
+			</snapshots>
+		</pluginRepository>
+	</pluginRepositories>
+
+	<!-- To deploy artifacts in Anypoint Organization Repository -->
+	<distributionManagement>
+		<repository>		
+			<id>anypoint-exchange-v3</id>
+			<name>Assets for your anypoint organization</name>
+			<url>https://maven.anypoint.mulesoft.com/api/v3/organizations/${project.groupId}/maven</url>
+			<layout>default</layout>
+		</repository>
+	</distributionManagement>
+
+	<!--
+    Remember to update the README.md with any major changes in configuration or dependencies.
+    Always run 'mvn clean test' locally before pushing changes to ensure all tests pass.
+	-->
+</project>

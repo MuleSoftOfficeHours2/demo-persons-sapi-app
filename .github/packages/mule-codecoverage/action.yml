@@ -1,0 +1,98 @@
+name: 'Summary - Publish test results'
+description: 'Publishes MUnit code coverage results as workflow artifacts and summaries for visibility in GitHub Actions.'
+
+runs:
+  using: "composite"
+  steps:
+
+    - name: Initialize variables
+      shell: bash
+      run: |
+        echo " "
+        echo "*****************************************************"
+        echo "Code Coverage - Initializing variables"
+        echo "*****************************************************"
+        echo " "
+        # Set the initial values for the badge status and color
+        echo "BADGE_STATUS=Error parsing" >> $GITHUB_ENV
+        echo "BADGE_COLOR=800000" >> $GITHUB_ENV
+
+    - name: Publish - Application Coverage Report
+      if: " hashFiles('${{ env.munit_coverage_directory }}/*') != '' "
+      uses: actions/upload-artifact@master
+      with:
+        name: munit-coverage-report
+        path: ${{ env.munit_coverage_directory }}/*
+        
+    - name: Summary - Add code coverage
+      id: summary-codecoverage
+      if: " hashFiles('${{ env.munit_coverage_directory }}/summary.html') != '' "
+      shell: bash
+      run: |
+        echo " "
+        echo "*****************************************************"
+        echo "Code coverage - Get the summary report if exists"
+        echo "*****************************************************"
+        echo " "            
+
+        summary_report=${{ env.munit_coverage_directory }}/summary.html
+
+        # Verify if summary report exists
+        if test -f "$summary_report"; then
+
+          temporal=""
+          line=0
+          trigger=0
+          while IFS= read -r p; do
+          
+            if [[ "$p" == *"<div class=\"col-md-8 col-md-offset-2\">"* ]]; then
+              echo "Summary starts at line: $line"
+              ((line=line+1))
+              trigger=1
+              continue
+            fi
+
+            if [[ $trigger == 1 ]]; then
+              # echo "${p:0:6}"
+              echo "$p"
+              if [[ "${p:0:6}" == "</div>" ]]; then
+                echo "Exit condition at line: $line"
+                break
+              else
+                temporal+=$p
+              fi
+            fi
+
+            ((line=line+1))
+          done < $summary_report
+
+          # Remove html tag: <a>
+          temporal=$(sed -e 's/<\/a[^>]*>//g' <<<"$temporal")
+          temporal=$(sed -e 's/<a[^>]*>//g' <<<"$temporal")
+
+          # Add job summary 
+          echo "<div>" >> $GITHUB_STEP_SUMMARY
+          echo "$temporal" >> $GITHUB_STEP_SUMMARY
+          echo "</div>" >> $GITHUB_STEP_SUMMARY
+
+          # The coverage process was executed
+          # echo "COVERAGE_PROCESS='True'" >> $GITHUB_ENV
+          echo "CODE_COVERAGE_EXECUTION=true" >> $GITHUB_OUTPUT
+        else
+          # There is no summary report
+          # echo "COVERAGE_PROCESS='False'" >> $GITHUB_ENV
+          echo "CODE_COVERAGE_EXECUTION=false" >> $GITHUB_OUTPUT
+        fi
+        echo " "            
+
+    - name: Zip code coverage files
+      if: " hashFiles('${{ env.munit_coverage_directory }}/*') != '' "
+      shell: bash
+      run: |
+        echo " "
+        echo "*****************************************************"
+        echo "Zip code coverage files"
+        echo "*****************************************************"
+        echo " "
+        zip -r ${{ env.munit_coverage_archive }} ${{ env.munit_coverage_directory }}
+        echo " "

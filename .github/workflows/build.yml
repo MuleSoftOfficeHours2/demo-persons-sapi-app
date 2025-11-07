@@ -1,0 +1,166 @@
+# GitHub Actions workflow for building, testing, packaging, and deploying the demo-persons-sapi-app MuleSoft application.
+# Follows MuleSoft CI/CD best practices for DEV deployment.
+
+# Maintainer Note:
+# To receive email notifications when a CI/CD workflow fails, make sure you are “Watching”
+# this repository with “All Activity” enabled and have email notifications turned on in
+# your GitHub settings. This helps you respond quickly to build or deployment issues.
+# Make sure emails from notifications@github.com are not being sent to your spam or filtered folder.
+
+name: Build
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request: 
+
+env:
+  application_config_file: app-config.yml
+  munit_report_directory: target/surefire-reports
+  munit_report_archive: target/surefire-reports/munit-test-report.zip
+  munit_coverage_directory: target/site/munit/coverage
+  munit_coverage_archive: target/site/munit/coverage/munit-coverage-report.zip
+
+jobs:
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      # Needed by action: oNaiPs/secrets-to-env-action
+      contents: write
+      # Needed by action: EnricoMi/publish-unit-test-result-action
+      issues: read
+      checks: write
+      pull-requests: write
+
+    steps:
+
+      # --- Setup ---
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Expose secrets as environment variables
+        uses: oNaiPs/secrets-to-env-action@v1
+        with:
+          secrets: ${{ toJSON(secrets) }}
+
+      - name: Cache local Maven repository
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-
+                
+      # --- Configuration Extraction ---    
+      - name: Extract service name and version from pom.xml
+        uses: ./.github/packages/mule-pom
+
+      - name: Extract and validate app configuration
+        uses: ./.github/packages/mule-configuration
+
+      - name: Install JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.configuration_jdk_version }} 
+          distribution: ${{ env.configuration_jdk_distribution }}
+          cache: 'maven'
+      
+      - name: Install Maven
+        uses: stCarolas/setup-maven@v5
+        with:
+          maven-version: ${{ env.configuration_maven_version }}
+
+      - name: Maven configuration 
+        id: maven-configuration
+        shell: bash
+        run: |
+          echo " "
+          echo "*********************************************"
+          echo "Maven configuration"
+          echo "*********************************************"
+          echo " "
+          settings_file=$(cat settings.xml)
+          output=$(echo "$settings_file" | envsubst)
+          echo "$output" > $HOME/.m2/settings.xml
+          mvn --version
+
+      - name: Debug Maven Settings
+        shell: bash
+        run: |
+          echo " "
+          echo "*********************************************"
+          echo "Debug Maven Settings"
+          echo "*********************************************"
+          echo " "   
+          cat $HOME/.m2/settings.xml
+
+      - name: Setup Anypoint Exchange directories
+        if: "env.configuration_override_exchangedoc == 'true' "
+        run: |
+          echo " "
+          echo "***********************************************"
+          echo "Setup Anypoint Exchange directories"
+          echo "***********************************************"
+          echo " "
+          echo "  Configuring the directory for Anypoint Exchange documentation"
+          mkdir -p exchange-docs
+          cp -Rfpv README.md exchange-docs/home.md
+          echo " "
+
+      # --- Build & Test ---
+      - name: Compile MuleSoft application source code
+        run: |
+          echo " "
+          echo "***********************************************"
+          echo "Compile application "
+          echo "***********************************************"        
+          echo " "
+          mvn --batch-mode compile 
+          echo " "
+
+      - name: Run MUnit tests and package application
+        run: |
+          echo " "
+          echo "***********************************************"
+          echo "Run test cases and package"
+          echo "***********************************************"        
+          echo " "
+          mvn --batch-mode package $configuration_test_properties
+          echo " "
+
+      # --- Test and Coverage Summaries ---
+      - name: Test summary
+        uses: ./.github/packages/mule-munit
+
+      - name: Code coverage summary
+        uses: ./.github/packages/mule-codecoverage
+
+      # --- Deploy ---
+      - name: Deploy to Anypoint Exchange
+        if: "hashFiles('target/*.jar') != '' && !contains(env.service_version, 'snapshot')"
+        run: |
+          echo " "
+          echo "***********************************************"
+          echo "Deploy to Anypoint Exchange"
+          echo "***********************************************"        
+          echo " "
+          mvn --batch-mode deploy -DskipTests
+          echo " "
+
+      - name: Publish release with packaged application and test artifacts
+        uses: ncipollo/release-action@v1
+        if: "hashFiles('target/*.jar') != '' && !contains(env.service_version, 'snapshot')"
+        with: 
+          artifacts: "target/*.jar, ${{ env.munit_report_archive }}, ${{ env.munit_coverage_archive }} "
+          artifactErrorsFailBuild: true
+          makeLatest: true
+          tag: ${{ env.service_version }}
+          name: ${{ env.service_version }}
+
+      - name: Deploy built application to CloudHub 2 (DEV environment)
+        uses: ./.github/packages/mule-cloudhub2
+        if: "hashFiles('target/*.jar') != '' && !contains(env.service_version, 'snapshot')"

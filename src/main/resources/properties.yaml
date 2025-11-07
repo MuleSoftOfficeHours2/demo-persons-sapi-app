@@ -1,0 +1,13 @@
+# Default environment
+env: local
+
+# Default HTTP configuration for services
+# CloudHub Reserved Properties - https://help.salesforce.com/s/articleView?id=001118377&type=1
+http:
+    port: "8081"
+    protocol: "HTTP"
+
+# Fake Database Connection. Set this property through the IDE Run configurations
+datasource: ""
+
+

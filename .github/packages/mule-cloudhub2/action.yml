@@ -1,0 +1,148 @@
+name: 'Deploys a service to CloudHub2'
+description: 'Deploys the MuleSoft application artifact to CloudHub 2 using Anypoint CLI v4, managing both new and existing deployments.'
+
+outputs:
+  outcome:
+    description: "The result of the deployment: sucess, failure"
+    value: ${{ steps.deployment.outputs.outcome }}
+
+runs:
+  using: "composite"
+  steps:
+
+  - name: Install NodeJs
+    uses: actions/setup-node@v3
+    with:
+      node-version: 20
+
+  - name: Install Anypoint CLI
+    shell: bash
+    run: |
+      echo " "
+      echo "***************************************"
+      echo "Install Anypoint CLI"
+      echo "***************************************"
+      echo " "
+      echo "Install anypoint-cli-v4..."
+      npm install -g anypoint-cli-v4
+      echo "anypoint-cli-v4 --version: "
+      anypoint-cli-v4 --version
+      echo " "
+      echo "Installing cloudhub-plugin"
+      anypoint-cli-v4 plugins:install anypoint-cli-runtime-mgr-plugin
+      echo " "
+
+  - id: deployment
+    name: Deploy the service to CloudHub2
+    shell: bash
+    run: |
+      echo " "
+      echo "************************************************************"
+      echo "Deploy the service to CloudHub2, mulesoft environment: $configuration_deployment_mulesoft_environment"
+      echo "************************************************************"
+      echo " "
+      # Environment variables:
+      # - configuration_deployment_name
+      # - configuration_deployment_organization
+      # - configuration_deployment_host
+      # - configuration_deployment_mulesoft_environment
+      # - configuration_cloudhub
+      # - cicd_connectedapp_clientid
+      # - cicd_connectedapp_secret
+
+      # Check the deployment status of the application
+      checkDeploymentStatus() {
+        echo " "
+        echo "  Deployment cycle"
+        echo " "
+        echo "    Get the APPLICATION_ID of the application deployed"
+        sleep 5 
+        getApplicationId
+
+        iteration=1
+        limit=50
+        while true
+        do 
+            sleep 5
+            echo "    Iteration: $iteration, limit: $limit"
+
+            #Get deployment status
+            STATUS=$(eval "anypoint-cli-v4 runtime-mgr:application:describe $APPLICATION_AUTHENTICATION $APPLICATION_ID " )
+
+            if [[ $STATUS == *"APPLIED"* ]]; then
+                echo "      Deployment successfull"
+                break # Abandon the while loop.
+            fi
+
+            if [ $iteration -eq $limit ]; then
+                echo "      Error: The service was not deployed in the expected time, review logs or the runtime manager status"
+                echo "      https://docs.mulesoft.com/anypoint-cli/latest/cloudhub2-apps#runtime-mgr-application-download-logs"
+                echo "      The expected iterations were 44 but the proccess reached the limit: $limit"
+                exit 1 # terminate and indicate error 
+            fi
+
+            echo "    Waiting for next iteration"
+            iteration=$(( $iteration + 1 ))
+        done
+      }
+
+      # Get the APPLICATION_ID in the specified environment
+      getApplicationId(){
+          echo " "
+          echo "    Check if the application is registered in the deployment environment by looking for the APPLICATION_ID"
+          echo " "
+          APPLICATION_LIST=$(eval "anypoint-cli-v4 runtime-mgr:application:list $APPLICATION_AUTHENTICATION --output json")
+          echo "$APPLICATION_LIST"
+          APPLICATION_ID_COMMAND=' echo "$APPLICATION_LIST" | jq -r '\''.[] | select(.name == "'$configuration_deployment_application_name'") | .id'\'' '
+          APPLICATION_ID=$(eval "$APPLICATION_ID_COMMAND")
+          echo "      The APPLICATION_ID for $configuration_deployment_application_name is: $APPLICATION_ID"
+          echo " " 
+      }
+
+
+      start=$(date +%s)
+      echo " "
+      echo "Deployment process start. "
+      echo "   anypoint-cli-v4: $(anypoint-cli-v4 --version)"
+
+      APPLICATION_AUTHENTICATION=" \
+          --client_id $CICD_CONNECTEDAPP_CLIENTID \
+          --client_secret $CICD_CONNECTEDAPP_SECRET \
+          --environment $configuration_deployment_environment \
+          --organization $service_group \
+          --host $configuration_deployment_host"
+
+      APPLICATION_ASSET=" \
+          --groupId $service_group \
+          --artifactId $service_artifact"
+          
+      echo " "
+      echo "  Debug variables: $APPLICATION_AUTHENTICATION $APPLICATION_ASSET $APPLICATION_PARAMETERS"
+      echo " " 
+
+      #Get the APPLICATION_ID
+      getApplicationId
+
+      # Verify if deployment is for an new application of update an existing one
+      echo " "
+      if [ "$APPLICATION_ID" != "" ]; then
+        echo "  Update existing application"
+        DEPLOYMENT_STATUS=$( \
+          eval "anypoint-cli-v4 runtime-mgr:application:modify \
+            $APPLICATION_ID \
+            $APPLICATION_ASSET \
+            --assetVersion $service_version \
+            $configuration_deployment_properties $APPLICATION_AUTHENTICATION " )
+      else
+        echo "  Create new application"
+        DEPLOYMENT_STATUS=$( \
+          eval "anypoint-cli-v4 runtime-mgr:application:deploy \
+            $configuration_deployment_application_name \
+            $configuration_deployment_target_id \
+            $configuration_deployment_runtime_version \
+            $service_artifact \
+            --assetVersion $service_version \
+            $configuration_deployment_properties $APPLICATION_AUTHENTICATION " )
+      fi
+
+      checkDeploymentStatus

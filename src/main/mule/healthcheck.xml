@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" 
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<flow name="healthcheck">
+		<http:listener doc:name="Listener" config-ref="HTTP_Listener_config" path="/healthcheck">
+			<http:response statusCode="#[vars.httpStatus default 200]" />
+		</http:listener>
+		<logger level="INFO" message='#["Healthcheck endpoint"  ]'/>
+		<logger level="INFO" message='#["${datasource}"  ]'/>
+
+		<set-variable doc:name="datasource" variableName="datasource" value='#[ p("datasource") ]' />
+		<choice doc:name="Choice">
+			<when expression='#[ !isEmpty( vars.datasource ) ]'>
+				<ee:transform doc:name="Transform Message">
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+							output application/json
+							---
+							{
+								env: p("env"),
+								datasource: p("datasource")
+							}]]>
+						</ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise>
+				<set-variable doc:name="httpStatus" variableName="httpStatus" value='#[500]' />
+				<ee:transform doc:name="Transform Message">
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+							output application/json
+							---
+							{
+								status: 500,
+								message: "The datasource property must not be empty"
+							}]]>
+						</ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</otherwise>
+		</choice>
+	</flow>
+</mule>

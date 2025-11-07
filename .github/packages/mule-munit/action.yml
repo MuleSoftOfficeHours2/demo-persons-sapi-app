@@ -1,0 +1,38 @@
+name: 'Summary - Publish test results'
+description: 'Publishes MUnit test results as workflow artifacts and adds test summaries to the GitHub Actions workflow summary.'
+
+runs:
+  using: "composite"
+  steps:
+
+    - name: Upload test reports to job
+      if: " hashFiles( ${{ env.munit_report_directory }}/*.xml  ) != '' "
+      uses: actions/upload-artifact@master
+      with:
+        name: munit-test-report
+        path: ${{ env.munit_report_directory }} 
+
+    # ***********************************************************
+    # https://github.com/EnricoMi/publish-unit-test-result-action
+    # Note: permissions on job, check documentation
+    # ***********************************************************
+    - name: Publish test results in summary section
+      id: unit-test-results
+      if: " hashFiles( ${{ env.munit_report_directory }}/*.xml  ) != '' "
+      uses: EnricoMi/publish-unit-test-result-action@v2
+      with:
+        files: |
+          ${{ env.munit_report_directory }}/*.xml
+        check_name: Test Results
+
+    - name: Zip munit files
+      if: " hashFiles( ${{ env.munit_report_directory }}/*.xml  ) != '' }} "
+      shell: bash
+      run: |
+        echo " "
+        echo "*****************************************************"
+        echo "Zip munit files"
+        echo "*****************************************************"
+        echo " "
+        zip -r ${{ env.munit_report_archive }} ${{ env.munit_report_directory }}
+        echo " "

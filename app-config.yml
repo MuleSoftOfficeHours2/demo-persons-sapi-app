@@ -1,0 +1,65 @@
+# -----------------------------------------------------------------------------
+# app-config.yml
+#
+# Purpose:
+#   This file contains environment-specific and organization-specific configuration
+#   parameters for the MuleSoft application. It is referenced by the CI/CD pipeline
+#   for test execution, deployment parameters, and environment overrides.
+#
+#   Keep all sensitive values (such as secrets and passwords) OUT of this file.
+#   Use GitHub Secrets or environment variables for sensitive data.
+#
+# Usage:
+#   - Update parameters for the DEV environment (intended only for lower environments by design).
+#   - Ensure configuration changes are committed and reviewed with code.
+#   - Reference this file in the README and other documentation.
+#
+# Related files:
+#   - pom.xml            (for build and dependency management)
+#   - mule-artifact.json (for runtime configuration)
+#
+# -----------------------------------------------------------------------------
+
+# JDK parameters to build the application. This information is for the github action:
+# https://github.com/actions/setup-java
+jdk:
+  # Java JDK version required to build and run the MuleSoft app
+  version: 17
+  # JDK distribution for GitHub Actions setup (valid: corretto, temurin, zulu, etc.)
+  distribution: corretto
+maven:
+  # Maven version used in the build pipeline (should match pipeline runner)
+  version: 3.9.6
+override-exchangedoc: true # (true/false) If true, replaces documentation in Exchange with README.md content
+
+# Parameters for Automated Tests
+test:
+  skip: false  # Set to true to skip all test execution
+  # Parameters injected in maven to run the test cases
+  # $TEST_CONFIGURATION is injected at runtime from GitHub secrets; do not hardcode sensitive in properties element.
+  properties: >
+    -Denv=test
+    $TEST_CONFIGURATION 
+
+# DEV Environment Configuration
+# CloudHub 2 Runtime plane regions https://docs.mulesoft.com/cloudhub-2/ch2-architecture#regions-and-dns-records
+# CloudHub 2 Runtime release notes https://docs.mulesoft.com/release-notes/cloudhub-2/cloudhub-2-runtimes-release-notes
+# CloudHub 2 deployment properties:
+# - https://docs.mulesoft.com/cloudhub-2/ch2-deploy-shared-space
+# - https://docs.mulesoft.com/cloudhub-2/ch2-deploy-private-space
+
+deployment:
+  host: anypoint.mulesoft.com # MuleSoft Anypoint Platform host
+  environment: dev  # Name of the development environment in the selected business group
+  application-name: demo-persons-sapi-app-dev  # Application name in CloudHub 2
+  target-id: cloudhub-us-east-2 # CloudHub 2 runtime region (e.g., cloudhub-us-east-2, cloudhub-eu-west-1, etc.)
+  runtime-version: 4.9.5 # CloudHub runtime
+  # $DEV_CONFIGURATION is injected at runtime from GitHub secrets; do not hardcode sensitive in properties element.
+  properties: >
+    --replicas 1
+    --replicaSize 0.1
+    --updateStrategy recreate
+    --objectStoreV2
+    --lastMileSecurity
+    --property env=dev
+    $DEV_CONFIGURATION 

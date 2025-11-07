@@ -1,0 +1,63 @@
+name: 'Get global configuration'
+description: 'Extracts and exports key deployment, test, and runtime configuration values from app-config.yml as environment variables for use in GitHub Actions workflows.'
+
+# Github Context doc - https://docs.github.com/en/actions/learn-github-actions/contexts#github-context
+# Github Variables doc - https://docs.github.com/en/actions/learn-github-actions/variables
+runs:
+  using: "composite"
+  steps:
+
+    - name: Get configuration parameters for the application
+      shell: bash
+      run: |
+        echo " "
+        echo "**************************************************"
+        echo "Get variables from the service configuration file "
+        echo "**************************************************"
+        echo " "
+        pathdata=""
+        function parse_yaml {
+          pathdata=$(cat "${{ env.application_config_file }}" | yq -r "$1")
+          if [ "$pathdata" = "null" ] ; then
+            echo " The yaml section was not found in the configuration file, section=$1"
+            exit 1
+          fi
+        }
+        
+        echo "  Getting main configuration"
+        parse_yaml '.jdk.version'; substitution_jdk_version=$(eval "echo $pathdata")
+        parse_yaml '.jdk.distribution'; substitution_jdk_distribution=$(eval "echo $pathdata")
+        parse_yaml '.maven.version'; substitution_maven_version=$(eval "echo $pathdata")
+        parse_yaml '.override-exchangedoc'; substitution_override_exchangedoc=$(eval "echo $pathdata")
+        parse_yaml '.test.skip'; substitution_test_skip=$(eval "echo $pathdata")
+        parse_yaml '.test.properties'; substitution_test_properties=$(eval "echo $pathdata")
+        parse_yaml '.deployment.host'; substitution_deployment_host=$(eval "echo $pathdata")
+        parse_yaml '.deployment.environment'; substitution_deployment_environment=$(eval "echo $pathdata")
+        parse_yaml '.deployment.target-id'; substitution_deployment_target_id=$(eval "echo $pathdata")
+        parse_yaml '.deployment.runtime-version'; substitution_deployment_runtime_version=$(eval "echo $pathdata")
+        parse_yaml '.deployment.application-name'; substitution_deployment_application_name=$(eval "echo $pathdata")
+        parse_yaml '.deployment.properties'; substitution_deployment_properties=$(eval "echo $pathdata")
+
+        echo "configuration_jdk_version=$substitution_jdk_version" >> $GITHUB_ENV
+        echo "configuration_jdk_distribution=$substitution_jdk_distribution" >> $GITHUB_ENV
+        echo "configuration_maven_version=$substitution_maven_version" >> $GITHUB_ENV
+        echo "configuration_override_exchangedoc=$substitution_override_exchangedoc" >> $GITHUB_ENV
+        echo "configuration_test_skip=$substitution_test_skip" >> $GITHUB_ENV
+        echo "configuration_test_properties=$substitution_test_properties" >> $GITHUB_ENV
+        echo "configuration_deployment_host=$substitution_deployment_host" >> $GITHUB_ENV
+        echo "configuration_deployment_environment=$substitution_deployment_environment" >> $GITHUB_ENV
+        echo "configuration_deployment_target_id=$substitution_deployment_target_id" >> $GITHUB_ENV
+        echo "configuration_deployment_runtime_version=$substitution_deployment_runtime_version" >> $GITHUB_ENV
+        echo "configuration_deployment_application_name=$substitution_deployment_application_name" >> $GITHUB_ENV
+        echo "configuration_deployment_properties=$substitution_deployment_properties" >> $GITHUB_ENV
+
+    - name: DEBUG - Show variables
+      shell: bash
+      run: |
+        echo " "
+        echo "*********************************************************"      
+        echo "DEBUG show variables for service in environment: $deployment_environment"
+        echo "*********************************************************"
+        echo " "
+        echo "Configuration variables:"
+        echo "  configuration_test_properties= $configuration_test_properties"
